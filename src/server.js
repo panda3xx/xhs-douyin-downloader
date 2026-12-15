@@ -154,6 +154,7 @@ function createServerApp() {
           settings: {
             downloadDir: store.settings.downloadDir,
             imageFormat: store.settings.imageFormat,
+            theme: store.settings.theme || 'light',
             hasCookie: Boolean(store.settings.cookie),
             cookiePreview: store.settings.cookie
               ? `${store.settings.cookie.slice(0, 18)}...（共 ${store.settings.cookie.length} 字符）`
@@ -171,6 +172,9 @@ function createServerApp() {
         }
         if (['jpg', 'png', 'original'].includes(patch.imageFormat)) {
           next.imageFormat = patch.imageFormat;
+        }
+        if (['light', 'dark'].includes(patch.theme)) {
+          next.theme = patch.theme;
         }
         if (typeof patch.cookie === 'string') {
           next.cookie = patch.cookie.trim();

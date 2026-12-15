@@ -14,6 +14,7 @@ class AppStore {
       downloadDir: path.join(projectRoot, 'downloads'),
       imageFormat: 'jpg', // 'jpg' | 'png' | 'original'
       cookie: '',
+      theme: 'light', // 'light' | 'dark'
     };
     this.history = [];
     this.load();

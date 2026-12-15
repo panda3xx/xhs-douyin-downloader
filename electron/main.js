@@ -45,12 +45,12 @@ async function startLocalBackend() {
 function createMainWindow(port) {
   const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
   mainWindow = new BrowserWindow({
-    width: 1180,
+    width: 1220,
     height: 820,
-    minWidth: 860,
-    minHeight: 620,
+    minWidth: 940,
+    minHeight: 640,
     title: '小红书 & 抖音无水印解析下载',
-    backgroundColor: '#0f131a',
+    backgroundColor: '#f5f6f8',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
     show: false,

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,101 +7,165 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="container">
-    <header class="header">
-      <div class="brand">
-        <div class="logo">📕</div>
-        <div>
-          <h1>小红书 & 抖音无水印解析下载</h1>
-          <p>支持小红书 / 抖音无水印视频、图文原画、Live Photo 实况动图 · 一键保存本地或直接转微信 GIF</p>
+  <div class="app-layout">
+    <!-- 左侧苹果毛玻璃导航栏 -->
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-logo">↓</div>
+          <div class="brand-meta">
+            <div class="brand-name">Media Saver</div>
+            <div class="brand-sub">小红书 · 抖音无水印</div>
+          </div>
+        </div>
+
+        <nav class="nav-list">
+          <button id="navWorkbench" class="nav-item active" data-tab="workbench">
+            <span class="nav-left"><span class="nav-ico">🔍</span><span>解析工作台</span></span>
+          </button>
+          <button id="navHistory" class="nav-item" data-tab="history">
+            <span class="nav-left"><span class="nav-ico">🕒</span><span>历史记录</span></span>
+            <span id="historyCountPill" class="nav-count">0</span>
+          </button>
+          <button id="openDirBtn" class="nav-item">
+            <span class="nav-left"><span class="nav-ico">📂</span><span>下载目录</span></span>
+          </button>
+          <button id="settingsBtn" class="nav-item">
+            <span class="nav-left"><span class="nav-ico">⚙️</span><span>偏好设置</span></span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-bottom">
+        <!-- 小红书登录态玻璃卡 -->
+        <div class="account-card">
+          <div class="account-head">
+            <span class="account-title">小红书账号</span>
+            <span id="cookieBadge" class="status-dot status-off">未登录</span>
+          </div>
+          <p class="account-desc">Cookie 仅保存在本机，抖音免登录直接解析</p>
+          <button id="qrLoginTopBtn" class="btn-glass-accent btn-full">📱 扫码登录小红书</button>
+        </div>
+
+        <!-- 浅色 / 深色外观分段切换器 -->
+        <div class="theme-segment" role="group" aria-label="外观模式">
+          <button id="themeLightBtn" class="seg-btn active" type="button">☀️ 浅色</button>
+          <button id="themeDarkBtn" class="seg-btn" type="button">🌙 深色</button>
         </div>
       </div>
-      <div class="header-actions">
-        <span id="cookieBadge" class="badge">未配置 Cookie</span>
-        <button id="qrLoginTopBtn" class="btn btn-primary btn-sm">📱 扫码登录小红书</button>
-        <button id="openDirBtn" class="btn btn-secondary">📂 打开下载目录</button>
-        <button id="settingsBtn" class="btn btn-secondary">⚙️ 设置</button>
-      </div>
-    </header>
+    </aside>
 
-    <!-- 解析输入区 -->
-    <section class="input-card">
-      <textarea
-        id="urlInput"
-        rows="3"
-        placeholder="直接粘贴小红书或抖音 App 复制的分享口令 / 链接（支持混合粘贴多条，每行一条）&#10;例如：http://xhslink.com/a/xxx  或  https://v.douyin.com/xxx/"
-      ></textarea>
-      <div class="input-actions">
-        <div class="input-hints">
-          <span>支持平台：📕 小红书（图文 / Live 实况 / 视频） · 🎵 抖音（无水印视频 / 图文 / 实况）</span>
+    <!-- 右侧主工作画布 -->
+    <main class="main-canvas">
+      <!-- 视图 A：解析工作台 -->
+      <section id="tabWorkbench" class="tab-view">
+        <header class="canvas-header">
+          <div>
+            <h1>小红书 & 抖音无水印解析下载</h1>
+            <p class="subtitle">支持无水印原画图文、Live Photo 实况动图、短视频，一键批量转微信 GIF 与 Telegram 贴纸</p>
+          </div>
+        </header>
+
+        <!-- 聚焦输入条 -->
+        <section class="glass-card input-panel">
+          <textarea
+            id="urlInput"
+            rows="2"
+            placeholder="粘贴小红书或抖音分享口令 / 链接（支持混合多行粘贴，Ctrl + Enter 快速解析）&#10;例：https://xhslink.com/o/xxx  或  https://v.douyin.com/xxx/"
+          ></textarea>
+          <div class="input-footer">
+            <div class="platform-pills">
+              <span class="mini-pill pill-xhs">📕 小红书 · 图文 / Live 实况 / 视频</span>
+              <span class="mini-pill pill-dy">🎵 抖音 · 免登录无水印</span>
+            </div>
+            <div class="input-btns">
+              <button id="clearInputBtn" class="btn btn-subtle">清空</button>
+              <button id="pasteParseBtn" class="btn btn-glass">📋 粘贴并解析</button>
+              <button id="parseBtn" class="btn btn-primary">开始解析</button>
+            </div>
+          </div>
+          <div id="errorBox" class="error-banner hidden"></div>
+        </section>
+
+        <!-- 空态引导（解析出结果后自动隐藏） -->
+        <section id="emptyState" class="empty-hero">
+          <div class="empty-icon">✨</div>
+          <h2>复制一条小红书或抖音链接即可开始</h2>
+          <p>自动去除水印、还原 WebP 为 JPG/PNG，支持整篇笔记一键批量导出微信 GIF（&lt;980KB）与 TG 贴纸（WebM / WebP）</p>
+          <div class="empty-actions">
+            <button id="emptyPasteBtn" class="btn btn-primary">📋 读取剪贴板立即解析</button>
+          </div>
+          <div id="quickHistoryWrap" class="quick-history hidden">
+            <div class="quick-history-label">最近解析：</div>
+            <div id="quickHistoryChips" class="quick-chips"></div>
+          </div>
+        </section>
+
+        <!-- 解析结果区 -->
+        <section id="resultsSection" class="results-stack"></section>
+      </section>
+
+      <!-- 视图 B：完整历史记录 -->
+      <section id="tabHistory" class="tab-view hidden">
+        <header class="canvas-header">
+          <div>
+            <h1>最近解析记录</h1>
+            <p class="subtitle">点击任意一条历史记录即可快速回到工作台重新解析</p>
+          </div>
+          <button id="clearHistoryBtn" class="btn btn-subtle">🗑️ 清空记录</button>
+        </header>
+        <div class="glass-card history-panel">
+          <div id="historyList" class="history-list">
+            <div class="muted">暂无解析记录</div>
+          </div>
         </div>
-        <div class="btn-group">
-          <button id="clearInputBtn" class="btn btn-ghost">清空</button>
-          <button id="pasteParseBtn" class="btn btn-secondary">📋 粘贴并解析</button>
-          <button id="parseBtn" class="btn btn-primary">🔍 开始解析</button>
-        </div>
-      </div>
-      <div id="errorBox" class="error-box hidden"></div>
-    </section>
-
-    <!-- 解析结果展示区 -->
-    <section id="resultsSection" class="results-section"></section>
-
-    <!-- 历史解析记录 -->
-    <section class="history-card">
-      <div class="history-header">
-        <h3>🕒 最近解析记录</h3>
-        <button id="clearHistoryBtn" class="btn-xs">清空记录</button>
-      </div>
-      <div id="historyList" class="history-list">
-        <div class="muted">暂无解析记录</div>
-      </div>
-    </section>
+      </section>
+    </main>
   </div>
 
-  <!-- 设置弹窗 -->
+  <!-- 苹果风毛玻璃偏好设置弹窗 -->
   <div id="settingsModal" class="modal hidden">
     <div class="modal-backdrop"></div>
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h2>⚙️ 下载与 Cookie 设置</h2>
-        <button id="closeSettingsBtn" class="btn-xs">✕</button>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2>偏好设置</h2>
+        <button id="closeSettingsBtn" class="icon-close" type="button">✕</button>
       </div>
       <div class="modal-body">
         <div class="field">
           <label>下载保存目录</label>
           <div class="path-row">
-            <input id="downloadDirInput" type="text" class="text-input" />
-            <button id="pickDirBtn" class="btn btn-secondary btn-sm">浏览...</button>
+            <input id="downloadDirInput" type="text" class="field-input" />
+            <button id="pickDirBtn" class="btn btn-glass btn-sm" type="button">浏览...</button>
           </div>
         </div>
         <div class="field">
           <label>图片保存格式（小红书原图多为 WebP）</label>
-          <select id="imageFormatSelect" class="text-input">
+          <select id="imageFormatSelect" class="field-input">
             <option value="jpg">自动转为 JPG（推荐，Windows / 微信直接兼容）</option>
-            <option value="png">自动转为 PNG（无损）</option>
+            <option value="png">自动转为 PNG（无损画质）</option>
             <option value="original">保留原画格式（可能为 .webp）</option>
           </select>
         </div>
         <div class="field">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <label>小红书 Cookie（可选，仅保存在本机）</label>
-            <button id="qrLoginModalBtn" class="btn btn-primary btn-sm" type="button">📱 扫码一键获取</button>
+          <div class="field-label-row">
+            <label>小红书 Cookie（仅保存在本机）</label>
+            <button id="qrLoginModalBtn" class="btn btn-accent btn-sm" type="button">📱 扫码一键获取</button>
           </div>
           <textarea
             id="cookieInput"
-            rows="4"
-            class="text-input"
-            placeholder="推荐直接点上方「扫码一键获取」，用小红书 App 扫码登录后会自动提取并保存 Cookie。&#10;（也可手动粘贴浏览器 F12 复制的 Cookie）"
+            rows="3"
+            class="field-input"
+            placeholder="推荐直接点击右上角「扫码一键获取」，扫码确认后自动写入。&#10;也可在此手动粘贴浏览器 Cookie。"
           ></textarea>
-          <small id="cookieStatusText" class="muted"></small>
+          <small id="cookieStatusText" class="field-hint"></small>
         </div>
       </div>
-      <div class="modal-footer">
-        <button id="clearCookieBtn" class="btn btn-ghost btn-sm">清除 Cookie</button>
-        <div style="display:flex;gap:8px;">
-          <button id="cancelSettingsBtn" class="btn btn-secondary btn-sm">取消</button>
-          <button id="saveSettingsBtn" class="btn btn-primary btn-sm">保存设置</button>
+      <div class="modal-foot">
+        <button id="clearCookieBtn" class="btn btn-danger-subtle btn-sm" type="button">清除 Cookie</button>
+        <div class="modal-foot-right">
+          <button id="cancelSettingsBtn" class="btn btn-subtle btn-sm" type="button">取消</button>
+          <button id="saveSettingsBtn" class="btn btn-primary btn-sm" type="button">保存设置</button>
         </div>
       </div>
     </div>
