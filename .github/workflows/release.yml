@@ -25,14 +25,17 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Install cargo-tauri CLI
-        uses: taiki-e/install-action@cargo-tauri
+      - name: Install Tauri CLI v2
+        shell: pwsh
+        run: |
+          npm install -g @tauri-apps/cli@2
+          tauri --version
 
       - name: Generate Tauri icons
         shell: pwsh
         run: |
           Set-Location src-tauri
-          cargo tauri icon ../build/icon.png
+          tauri icon ../build/icon.png
 
       - name: Download FFmpeg (Windows x64)
         shell: pwsh
@@ -55,7 +58,7 @@ jobs:
         shell: pwsh
         run: |
           Set-Location src-tauri
-          cargo tauri build --bundles nsis
+          tauri build --bundles nsis
 
       - name: Collect Windows release assets
         shell: pwsh
@@ -87,7 +90,7 @@ jobs:
 
   build-macos:
     name: macOS (${{ matrix.arch }} DMG)
-    runs-on: macos-15
+    runs-on: macos-14
     strategy:
       fail-fast: false
       matrix:
@@ -111,13 +114,15 @@ jobs:
           workspaces: src-tauri
           key: macos-${{ matrix.arch }}
 
-      - name: Install cargo-tauri CLI
-        uses: taiki-e/install-action@cargo-tauri
+      - name: Install Tauri CLI v2
+        run: |
+          npm install -g @tauri-apps/cli@2
+          tauri --version
 
       - name: Generate Tauri icons
         run: |
           cd src-tauri
-          cargo tauri icon ../build/icon.png
+          tauri icon ../build/icon.png
 
       - name: Download FFmpeg (macOS ${{ matrix.arch }})
         run: |
@@ -134,7 +139,7 @@ jobs:
       - name: Build macOS DMG (${{ matrix.target }})
         run: |
           cd src-tauri
-          cargo tauri build --target ${{ matrix.target }} --bundles dmg
+          tauri build --target ${{ matrix.target }} --bundles dmg
 
       - name: Collect macOS release asset
         run: |
