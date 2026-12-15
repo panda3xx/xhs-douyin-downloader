@@ -39,7 +39,7 @@
     ],
     "windows": {
       "nsis": {
-        "installerMode": "currentUser",
+        "installMode": "currentUser",
         "languages": ["SimpChinese", "English"],
         "displayLanguageSelector": false
       }
