@@ -1,0 +1,112 @@
+{
+  "name": "xhs-douyin-downloader",
+  "version": "1.0.4",
+  "author": "Local Self-Use",
+  "description": "小红书 & 抖音无水印解析下载桌面客户端 — 支持无水印视频、图文原画、Live Photo 实况动图与一键转微信 GIF",
+  "type": "commonjs",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:web": "node src/server.js --open",
+    "cli": "node src/cli.js",
+    "test": "node tests/test.js",
+    "gen:icon": "node scripts/gen-icon.js",
+    "prepare:ffmpeg": "node scripts/prepare-ffmpeg.js",
+    "dist:win": "node scripts/gen-icon.js && node scripts/prepare-ffmpeg.js && electron-builder --win --publish never",
+    "dist:mac-arm64": "node scripts/gen-icon.js && node scripts/prepare-ffmpeg.js && electron-builder --mac dmg --arm64 --publish never",
+    "dist:mac-x64": "node scripts/gen-icon.js && node scripts/prepare-ffmpeg.js && electron-builder --mac dmg --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.xhsdouyin.downloader",
+    "productName": "XhsDouyinDownloader",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "public/**/*",
+      "build/icon.png",
+      "README.md",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/bin",
+        "to": "bin",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "executableName": "XhsDouyinDownloader",
+      "artifactName": "XhsDouyinDownloader-${version}-win64-portable.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "小红书抖音无水印下载",
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "artifactName": "XhsDouyinDownloader-${version}-win64-setup.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "XhsDouyinDownloader-${version}-macos-${arch}.${ext}",
+      "target": [
+        {
+          "target": "dmg"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "XhsDouyinDownloader ${version}",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  },
+  "license": "GPL-3.0",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小红书 & 抖音无水印解析下载（桌面版）</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="logo">📕</div>
+        <div>
+          <h1>小红书 & 抖音无水印解析下载</h1>
+          <p>支持小红书 / 抖音无水印视频、图文原画、Live Photo 实况动图 · 一键保存本地或直接转微信 GIF</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="cookieBadge" class="badge">未配置 Cookie</span>
+        <button id="qrLoginTopBtn" class="btn btn-primary btn-sm">📱 扫码登录小红书</button>
+        <button id="openDirBtn" class="btn btn-secondary">📂 打开下载目录</button>
+        <button id="settingsBtn" class="btn btn-secondary">⚙️ 设置</button>
+      </div>
+    </header>
+
+    <!-- 解析输入区 -->
+    <section class="input-card">
+      <textarea
+        id="urlInput"
+        rows="3"
+        placeholder="直接粘贴小红书或抖音 App 复制的分享口令 / 链接（支持混合粘贴多条，每行一条）&#10;例如：http://xhslink.com/a/xxx  或  https://v.douyin.com/xxx/"
+      ></textarea>
+      <div class="input-actions">
+        <div class="input-hints">
+          <span>支持平台：📕 小红书（图文 / Live 实况 / 视频） · 🎵 抖音（无水印视频 / 图文 / 实况）</span>
+        </div>
+        <div class="btn-group">
+          <button id="clearInputBtn" class="btn btn-ghost">清空</button>
+          <button id="pasteParseBtn" class="btn btn-secondary">📋 粘贴并解析</button>
+          <button id="parseBtn" class="btn btn-primary">🔍 开始解析</button>
+        </div>
+      </div>
+      <div id="errorBox" class="error-box hidden"></div>
+    </section>
+
+    <!-- 解析结果展示区 -->
+    <section id="resultsSection" class="results-section"></section>
+
+    <!-- 历史解析记录 -->
+    <section class="history-card">
+      <div class="history-header">
+        <h3>🕒 最近解析记录</h3>
+        <button id="clearHistoryBtn" class="btn-xs">清空记录</button>
+      </div>
+      <div id="historyList" class="history-list">
+        <div class="muted">暂无解析记录</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 设置弹窗 -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2>⚙️ 下载与 Cookie 设置</h2>
+        <button id="closeSettingsBtn" class="btn-xs">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>下载保存目录</label>
+          <div class="path-row">
+            <input id="downloadDirInput" type="text" class="text-input" />
+            <button id="pickDirBtn" class="btn btn-secondary btn-sm">浏览...</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>图片保存格式（小红书原图多为 WebP）</label>
+          <select id="imageFormatSelect" class="text-input">
+            <option value="jpg">自动转为 JPG（推荐，Windows / 微信直接兼容）</option>
+            <option value="png">自动转为 PNG（无损）</option>
+            <option value="original">保留原画格式（可能为 .webp）</option>
+          </select>
+        </div>
+        <div class="field">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <label>小红书 Cookie（可选，仅保存在本机）</label>
+            <button id="qrLoginModalBtn" class="btn btn-primary btn-sm" type="button">📱 扫码一键获取</button>
+          </div>
+          <textarea
+            id="cookieInput"
+            rows="4"
+            class="text-input"
+            placeholder="推荐直接点上方「扫码一键获取」，用小红书 App 扫码登录后会自动提取并保存 Cookie。&#10;（也可手动粘贴浏览器 F12 复制的 Cookie）"
+          ></textarea>
+          <small id="cookieStatusText" class="muted"></small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="clearCookieBtn" class="btn btn-ghost btn-sm">清除 Cookie</button>
+        <div style="display:flex;gap:8px;">
+          <button id="cancelSettingsBtn" class="btn btn-secondary btn-sm">取消</button>
+          <button id="saveSettingsBtn" class="btn btn-primary btn-sm">保存设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

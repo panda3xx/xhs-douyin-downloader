@@ -1,0 +1,14 @@
+# 本地运行时数据、Cookie 与下载目录（绝不提交）
+data/
+downloads/
+
+# 构建产物与打包临时内置二进制
+dist/
+vendor/
+
+# 依赖与系统文件
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

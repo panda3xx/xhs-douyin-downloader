@@ -1,0 +1,12 @@
+THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+
+XhsDouyinDownloader incorporates the following open-source components:
+
+1. Electron (https://www.electronjs.org/) — MIT License
+2. Node.js (https://nodejs.org/) — MIT License
+3. FFmpeg (https://ffmpeg.org/) — GNU General Public License v3.0 (GPL-3.0)
+   - Windows packages bundle Gyan.dev FFmpeg essentials builds.
+   - macOS packages bundle eugeneware/ffmpeg-static static macOS builds.
+   - Full FFmpeg source code is available at https://ffmpeg.org/download.html.
+
+This software is distributed under the GNU General Public License v3.0 (see LICENSE).
