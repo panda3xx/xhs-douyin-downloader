@@ -3,160 +3,165 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>小红书 & 抖音无水印解析下载（桌面版）</title>
+  <title>小红书 & 抖音无水印解析下载</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div class="app-layout">
-    <!-- 左侧苹果毛玻璃导航栏 -->
+    <!-- 左侧导航栏 -->
     <aside class="sidebar">
       <div class="sidebar-top">
         <div class="brand">
-          <div class="brand-logo">↓</div>
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 4v12"></path>
+              <path d="M7 11l5 5 5-5"></path>
+              <path d="M5 20h14"></path>
+            </svg>
+          </div>
           <div class="brand-meta">
             <div class="brand-name">Media Saver</div>
-            <div class="brand-sub">小红书 · 抖音无水印</div>
+            <div class="brand-sub">小红书 · 抖音</div>
           </div>
         </div>
 
         <nav class="nav-list">
-          <button id="navWorkbench" class="nav-item active" data-tab="workbench">
-            <span class="nav-left"><span class="nav-ico">🔍</span><span>解析工作台</span></span>
+          <button id="navWorkbench" class="nav-item active" data-tab="workbench" type="button">
+            <span class="nav-left">
+              <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+              <span>解析</span>
+            </span>
           </button>
-          <button id="navHistory" class="nav-item" data-tab="history">
-            <span class="nav-left"><span class="nav-ico">🕒</span><span>历史记录</span></span>
+          <button id="navHistory" class="nav-item" data-tab="history" type="button">
+            <span class="nav-left">
+              <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+              <span>历史</span>
+            </span>
             <span id="historyCountPill" class="nav-count">0</span>
           </button>
-          <button id="openDirBtn" class="nav-item">
-            <span class="nav-left"><span class="nav-ico">📂</span><span>下载目录</span></span>
+          <button id="openDirBtn" class="nav-item" type="button">
+            <span class="nav-left">
+              <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+              <span>下载目录</span>
+            </span>
           </button>
-          <button id="settingsBtn" class="nav-item">
-            <span class="nav-left"><span class="nav-ico">⚙️</span><span>偏好设置</span></span>
+          <button id="settingsBtn" class="nav-item" type="button">
+            <span class="nav-left">
+              <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+              <span>设置</span>
+            </span>
           </button>
         </nav>
       </div>
 
       <div class="sidebar-bottom">
-        <!-- 小红书登录态玻璃卡 -->
         <div class="account-card">
           <div class="account-head">
-            <span class="account-title">小红书账号</span>
+            <span class="account-title">小红书</span>
             <span id="cookieBadge" class="status-dot status-off">未登录</span>
           </div>
-          <p class="account-desc">Cookie 仅保存在本机，抖音免登录直接解析</p>
-          <button id="qrLoginTopBtn" class="btn-glass-accent btn-full">📱 扫码登录小红书</button>
+          <button id="qrLoginTopBtn" class="btn-glass-accent btn-full" type="button">扫码登录</button>
         </div>
 
-        <!-- 浅色 / 深色外观分段切换器 -->
-        <div class="theme-segment" role="group" aria-label="外观模式">
-          <button id="themeLightBtn" class="seg-btn active" type="button">☀️ 浅色</button>
-          <button id="themeDarkBtn" class="seg-btn" type="button">🌙 深色</button>
+        <div class="theme-segment" role="group" aria-label="外观">
+          <button id="themeLightBtn" class="seg-btn active" type="button">
+            <svg class="seg-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"></path></svg>
+            <span>浅色</span>
+          </button>
+          <button id="themeDarkBtn" class="seg-btn" type="button">
+            <svg class="seg-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            <span>深色</span>
+          </button>
         </div>
       </div>
     </aside>
 
-    <!-- 右侧主工作画布 -->
+    <!-- 右侧主工作区 -->
     <main class="main-canvas">
-      <!-- 视图 A：解析工作台 -->
+      <!-- 解析页 -->
       <section id="tabWorkbench" class="tab-view">
-        <header class="canvas-header">
-          <div>
-            <h1>小红书 & 抖音无水印解析下载</h1>
-            <p class="subtitle">支持无水印原画图文、Live Photo 实况动图、短视频，一键批量转微信 GIF 与 Telegram 贴纸</p>
-          </div>
-        </header>
-
-        <!-- 聚焦输入条 -->
         <section class="glass-card input-panel">
           <textarea
             id="urlInput"
             rows="2"
-            placeholder="粘贴小红书或抖音分享口令 / 链接（支持混合多行粘贴，Ctrl + Enter 快速解析）&#10;例：https://xhslink.com/o/xxx  或  https://v.douyin.com/xxx/"
+            placeholder="粘贴小红书或抖音链接（支持多行，Ctrl+Enter 解析）"
           ></textarea>
           <div class="input-footer">
-            <div class="platform-pills">
-              <span class="mini-pill pill-xhs">📕 小红书 · 图文 / Live 实况 / 视频</span>
-              <span class="mini-pill pill-dy">🎵 抖音 · 免登录无水印</span>
-            </div>
+            <span class="input-meta">支持小红书、抖音</span>
             <div class="input-btns">
-              <button id="clearInputBtn" class="btn btn-subtle">清空</button>
-              <button id="pasteParseBtn" class="btn btn-glass">📋 粘贴并解析</button>
-              <button id="parseBtn" class="btn btn-primary">开始解析</button>
+              <button id="clearInputBtn" class="btn btn-subtle" type="button">清空</button>
+              <button id="pasteParseBtn" class="btn btn-glass" type="button">粘贴并解析</button>
+              <button id="parseBtn" class="btn btn-primary" type="button">解析</button>
             </div>
           </div>
           <div id="errorBox" class="error-banner hidden"></div>
         </section>
 
-        <!-- 空态引导（解析出结果后自动隐藏） -->
+        <!-- 简洁空态 -->
         <section id="emptyState" class="empty-hero">
-          <div class="empty-icon">✨</div>
-          <h2>复制一条小红书或抖音链接即可开始</h2>
-          <p>自动去除水印、还原 WebP 为 JPG/PNG，支持整篇笔记一键批量导出微信 GIF（&lt;980KB）与 TG 贴纸（WebM / WebP）</p>
-          <div class="empty-actions">
-            <button id="emptyPasteBtn" class="btn btn-primary">📋 读取剪贴板立即解析</button>
-          </div>
+          <svg class="empty-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="3"></rect>
+            <path d="m10 9 5 3-5 3V9z"></path>
+          </svg>
+          <div class="empty-title">等待输入链接</div>
           <div id="quickHistoryWrap" class="quick-history hidden">
-            <div class="quick-history-label">最近解析：</div>
             <div id="quickHistoryChips" class="quick-chips"></div>
           </div>
         </section>
 
-        <!-- 解析结果区 -->
+        <!-- 解析结果 -->
         <section id="resultsSection" class="results-stack"></section>
       </section>
 
-      <!-- 视图 B：完整历史记录 -->
+      <!-- 历史页 -->
       <section id="tabHistory" class="tab-view hidden">
         <header class="canvas-header">
-          <div>
-            <h1>最近解析记录</h1>
-            <p class="subtitle">点击任意一条历史记录即可快速回到工作台重新解析</p>
-          </div>
-          <button id="clearHistoryBtn" class="btn btn-subtle">🗑️ 清空记录</button>
+          <h1>历史记录</h1>
+          <button id="clearHistoryBtn" class="btn btn-subtle" type="button">清空</button>
         </header>
         <div class="glass-card history-panel">
           <div id="historyList" class="history-list">
-            <div class="muted">暂无解析记录</div>
+            <div class="muted">暂无记录</div>
           </div>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- 苹果风毛玻璃偏好设置弹窗 -->
+  <!-- 设置弹窗 -->
   <div id="settingsModal" class="modal hidden">
     <div class="modal-backdrop"></div>
     <div class="modal-sheet">
       <div class="modal-head">
-        <h2>偏好设置</h2>
+        <h2>设置</h2>
         <button id="closeSettingsBtn" class="icon-close" type="button">✕</button>
       </div>
       <div class="modal-body">
         <div class="field">
-          <label>下载保存目录</label>
+          <label>保存目录</label>
           <div class="path-row">
             <input id="downloadDirInput" type="text" class="field-input" />
-            <button id="pickDirBtn" class="btn btn-glass btn-sm" type="button">浏览...</button>
+            <button id="pickDirBtn" class="btn btn-glass btn-sm" type="button">浏览</button>
           </div>
         </div>
         <div class="field">
-          <label>图片保存格式（小红书原图多为 WebP）</label>
+          <label>图片格式</label>
           <select id="imageFormatSelect" class="field-input">
-            <option value="jpg">自动转为 JPG（推荐，Windows / 微信直接兼容）</option>
-            <option value="png">自动转为 PNG（无损画质）</option>
-            <option value="original">保留原画格式（可能为 .webp）</option>
+            <option value="jpg">JPG</option>
+            <option value="png">PNG</option>
+            <option value="original">保留原格式</option>
           </select>
         </div>
         <div class="field">
           <div class="field-label-row">
-            <label>小红书 Cookie（仅保存在本机）</label>
-            <button id="qrLoginModalBtn" class="btn btn-accent btn-sm" type="button">📱 扫码一键获取</button>
+            <label>小红书 Cookie</label>
+            <button id="qrLoginModalBtn" class="btn btn-accent btn-sm" type="button">扫码获取</button>
           </div>
           <textarea
             id="cookieInput"
             rows="3"
             class="field-input"
-            placeholder="推荐直接点击右上角「扫码一键获取」，扫码确认后自动写入。&#10;也可在此手动粘贴浏览器 Cookie。"
+            placeholder="留空则保持当前值"
           ></textarea>
           <small id="cookieStatusText" class="field-hint"></small>
         </div>
@@ -165,7 +170,7 @@
         <button id="clearCookieBtn" class="btn btn-danger-subtle btn-sm" type="button">清除 Cookie</button>
         <div class="modal-foot-right">
           <button id="cancelSettingsBtn" class="btn btn-subtle btn-sm" type="button">取消</button>
-          <button id="saveSettingsBtn" class="btn btn-primary btn-sm" type="button">保存设置</button>
+          <button id="saveSettingsBtn" class="btn btn-primary btn-sm" type="button">保存</button>
         </div>
       </div>
     </div>

@@ -13,7 +13,6 @@
     urlInput: $('urlInput'),
     parseBtn: $('parseBtn'),
     pasteParseBtn: $('pasteParseBtn'),
-    emptyPasteBtn: $('emptyPasteBtn'),
     clearInputBtn: $('clearInputBtn'),
     errorBox: $('errorBox'),
     emptyState: $('emptyState'),
@@ -40,6 +39,13 @@
     toast: $('toast'),
   };
 
+  const tauriInvoke =
+    window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function'
+      ? window.__TAURI__.core.invoke
+      : null;
+
+  let proxyPort = 0;
+
   let toastTimer = null;
   function showToast(msg) {
     els.toast.textContent = msg;
@@ -63,15 +69,29 @@
       .replace(/"/g, '&quot;');
   }
 
-  async function api(url, opts = {}) {
-    const r = await fetch(url, opts);
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || `请求失败 (${r.status})`);
-    return data;
+  function formatErr(err) {
+    if (!err) return '未知错误';
+    if (typeof err === 'string') return err;
+    return err.message || String(err);
+  }
+
+  async function invokeCmd(cmd, args = {}) {
+    if (!tauriInvoke) {
+      throw new Error('需要在桌面客户端环境中运行');
+    }
+    try {
+      return await tauriInvoke(cmd, args);
+    } catch (err) {
+      throw new Error(formatErr(err));
+    }
   }
 
   function proxyUrl(u) {
-    return `/api/proxy?url=${encodeURIComponent(u)}`;
+    if (!u) return '';
+    if (proxyPort > 0) {
+      return `http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent(u)}`;
+    }
+    return u;
   }
 
   // ------------------------- 主题与侧边栏导航 -------------------------
@@ -85,11 +105,7 @@
   async function setTheme(theme) {
     applyTheme(theme);
     try {
-      await api('/api/settings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ theme }),
-      });
+      await invokeCmd('update_settings', { patch: { theme } });
     } catch (_) {}
   }
 
@@ -108,15 +124,11 @@
   els.navHistory.addEventListener('click', () => switchTab('history'));
 
   async function openFolder(dir) {
-    if (window.desktopApi && window.desktopApi.isDesktop) {
-      const target = dir || els.downloadDirInput.value.trim();
-      if (target) return window.desktopApi.openPath(target);
+    try {
+      await invokeCmd('open_dir', { dir: dir || null });
+    } catch (err) {
+      showToast(formatErr(err));
     }
-    return api('/api/open-dir', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(dir ? { dir } : {}),
-    });
   }
 
   // ------------------------- 历史记录渲染 -------------------------
@@ -124,14 +136,13 @@
     const items = Array.isArray(list) ? list : [];
     els.historyCountPill.textContent = String(items.length);
 
-    // 快捷历史芯片（在空态界面展示最近 4 条）
     if (items.length > 0) {
       els.quickHistoryWrap.classList.remove('hidden');
       els.quickHistoryChips.innerHTML = '';
       for (const h of items.slice(0, 4)) {
         const chip = document.createElement('button');
         chip.className = 'quick-chip';
-        chip.textContent = `${h.platform === 'douyin' ? '🎵' : '📕'} ${h.title.slice(0, 18)}`;
+        chip.textContent = `${h.platform === 'douyin' ? '[抖音]' : '[小红书]'} ${h.title.slice(0, 18)}`;
         chip.addEventListener('click', () => {
           els.urlInput.value = h.sourceUrl;
           doParse();
@@ -212,14 +223,14 @@
             </div>
           </div>
           <div class="note-actions">
-            <button class="btn btn-wechat btn-sm" data-act="dl-all-wx-gif" title="全部压成适配微信的 GIF（长边≤300px，严格<980KB）">💬 全部微信 GIF (${batchTargets.length})</button>
-            <button class="btn btn-tg btn-sm" data-act="dl-all-tg" title="全部转为 Telegram 贴纸（动图 512px ≤256KB WebM，静图 WebP）">✈️ 全部 TG 格式 (${batchTargets.length})</button>
+            <button class="btn btn-wechat btn-sm" data-act="dl-all-wx-gif" type="button">全部转微信 GIF (${batchTargets.length})</button>
+            <button class="btn btn-tg btn-sm" data-act="dl-all-tg" type="button">全部转 TG 格式 (${batchTargets.length})</button>
             ${
               hasLiveOrVideo
-                ? '<button class="btn btn-glass btn-sm" data-act="dl-videos">🎬 仅存实况/视频</button>'
+                ? '<button class="btn btn-glass btn-sm" data-act="dl-videos" type="button">仅存视频</button>'
                 : ''
             }
-            <button class="btn btn-glass btn-sm" data-act="dl-all">📥 保存原片</button>
+            <button class="btn btn-glass btn-sm" data-act="dl-all" type="button">保存原片</button>
           </div>
         </div>
         ${note.desc ? `<div class="note-desc">${esc(note.desc)}</div>` : ''}
@@ -267,14 +278,10 @@
           btn.disabled = true;
           btn.textContent = '下载中';
           try {
-            const res = await api('/api/download-item', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ item, title: note.title }),
-            });
+            const res = await invokeCmd('download_item', { item, title: note.title });
             showToast(`已保存 (${formatBytes(res.size)})`);
           } catch (err) {
-            showToast(`下载失败: ${err.message}`);
+            showToast(`下载失败: ${formatErr(err)}`);
           } finally {
             btn.disabled = false;
             btn.textContent = '保存';
@@ -286,15 +293,16 @@
           btn.disabled = true;
           btn.textContent = '压缩中';
           try {
-            const res = await api('/api/to-wechat-gif', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ item, title: note.title }),
+            const res = await invokeCmd('to_wechat_gif', {
+              item,
+              title: note.title,
+              subDir: null,
+              fileStem: null,
             });
             showToast(`微信 GIF 已生成 (${formatBytes(res.size)})`);
             await openFolder(res.dir);
           } catch (err) {
-            showToast(`转换失败: ${err.message}`);
+            showToast(`转换失败: ${formatErr(err)}`);
           } finally {
             btn.disabled = false;
             btn.textContent = '微信 GIF';
@@ -306,15 +314,16 @@
           btn.disabled = true;
           btn.textContent = '转换中';
           try {
-            const res = await api('/api/to-tg-sticker', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ item, title: note.title }),
+            const res = await invokeCmd('to_tg_sticker', {
+              item,
+              title: note.title,
+              subDir: null,
+              fileStem: null,
             });
             showToast(`TG 贴纸 (${res.ext}) 已生成 (${formatBytes(res.size)})`);
             await openFolder(res.dir);
           } catch (err) {
-            showToast(`转换失败: ${err.message}`);
+            showToast(`转换失败: ${formatErr(err)}`);
           } finally {
             btn.disabled = false;
             btn.textContent = 'TG 贴纸';
@@ -335,18 +344,14 @@
         let fail = 0;
         let outDir = '';
         for (let i = 0; i < batchTargets.length; i++) {
-          dlAllWxBtn.textContent = `💬 转微信 GIF (${i + 1}/${batchTargets.length})...`;
+          dlAllWxBtn.textContent = `微信 GIF (${i + 1}/${batchTargets.length})`;
           try {
             const num = String(i + 1).padStart(3, '0');
-            const res = await api('/api/to-wechat-gif', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                item: batchTargets[i],
-                title: note.title,
-                subDir,
-                fileStem: `${num}_${note.title}`,
-              }),
+            const res = await invokeCmd('to_wechat_gif', {
+              item: batchTargets[i],
+              title: note.title,
+              subDir,
+              fileStem: `${num}_${note.title}`,
             });
             ok += 1;
             outDir = res.dir;
@@ -357,10 +362,10 @@
         dlAllWxBtn.disabled = false;
         dlAllWxBtn.textContent = origLabel;
         if (ok > 0) {
-          showToast(fail > 0 ? `微信 GIF 完成：成功 ${ok}，失败 ${fail}` : `✅ 已全部保存 ${ok} 个微信 GIF 表情包`);
+          showToast(fail > 0 ? `完成：成功 ${ok}，失败 ${fail}` : `已保存 ${ok} 个微信 GIF`);
           if (outDir) await openFolder(outDir);
         } else {
-          showToast('批量转换微信 GIF 失败，请重试');
+          showToast('转换失败');
         }
       });
 
@@ -375,18 +380,14 @@
         let fail = 0;
         let outDir = '';
         for (let i = 0; i < batchTargets.length; i++) {
-          dlAllTgBtn.textContent = `✈️ 转 TG 格式 (${i + 1}/${batchTargets.length})...`;
+          dlAllTgBtn.textContent = `TG 格式 (${i + 1}/${batchTargets.length})`;
           try {
             const num = String(i + 1).padStart(3, '0');
-            const res = await api('/api/to-tg-sticker', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                item: batchTargets[i],
-                title: note.title,
-                subDir,
-                fileStem: `${num}_${note.title}`,
-              }),
+            const res = await invokeCmd('to_tg_sticker', {
+              item: batchTargets[i],
+              title: note.title,
+              subDir,
+              fileStem: `${num}_${note.title}`,
             });
             ok += 1;
             outDir = res.dir;
@@ -397,10 +398,10 @@
         dlAllTgBtn.disabled = false;
         dlAllTgBtn.textContent = origLabel;
         if (ok > 0) {
-          showToast(fail > 0 ? `TG 贴纸完成：成功 ${ok}，失败 ${fail}` : `✅ 已全部保存 ${ok} 个 Telegram 贴纸`);
+          showToast(fail > 0 ? `完成：成功 ${ok}，失败 ${fail}` : `已保存 ${ok} 个 TG 贴纸`);
           if (outDir) await openFolder(outDir);
         } else {
-          showToast('批量转换 TG 格式失败，请重试');
+          showToast('转换失败');
         }
       });
 
@@ -410,18 +411,14 @@
         dlAllBtn.disabled = true;
         dlAllBtn.textContent = '下载中...';
         try {
-          const res = await api('/api/download-note', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ note }),
-          });
-          showToast(`已保存 ${res.saved.length} 个原片文件`);
+          const res = await invokeCmd('download_note', { note, indices: null });
+          showToast(`已保存 ${res.saved.length} 个文件`);
           await openFolder(res.noteDir);
         } catch (err) {
-          showToast(`下载失败: ${err.message}`);
+          showToast(`下载失败: ${formatErr(err)}`);
         } finally {
           dlAllBtn.disabled = false;
-          dlAllBtn.textContent = '📥 保存原片';
+          dlAllBtn.textContent = '保存原片';
         }
       });
 
@@ -434,18 +431,14 @@
           dlVidBtn.disabled = true;
           dlVidBtn.textContent = '保存中...';
           try {
-            const res = await api('/api/download-note', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ note, indices }),
-            });
-            showToast(`已保存 ${res.saved.length} 个实况/视频`);
+            const res = await invokeCmd('download_note', { note, indices });
+            showToast(`已保存 ${res.saved.length} 个视频`);
             await openFolder(res.noteDir);
           } catch (err) {
-            showToast(`下载失败: ${err.message}`);
+            showToast(`下载失败: ${formatErr(err)}`);
           } finally {
             dlVidBtn.disabled = false;
-            dlVidBtn.textContent = '🎬 仅存实况/视频';
+            dlVidBtn.textContent = '仅存视频';
           }
         });
       }
@@ -462,11 +455,7 @@
     els.parseBtn.disabled = true;
     els.parseBtn.textContent = '解析中...';
     try {
-      const res = await api('/api/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
-      });
+      const res = await invokeCmd('parse_links', { text });
       renderNotes(res.notes);
       renderHistory(res.history);
       if (res.errors && res.errors.length > 0) {
@@ -475,31 +464,32 @@
       }
       showToast(`已解析 ${res.notes.length} 篇作品`);
     } catch (err) {
-      els.errorBox.textContent = err.message;
+      els.errorBox.textContent = formatErr(err);
       els.errorBox.classList.remove('hidden');
     } finally {
       els.parseBtn.disabled = false;
-      els.parseBtn.textContent = '开始解析';
+      els.parseBtn.textContent = '解析';
     }
   }
 
   async function pasteAndParse() {
     try {
-      const clip =
-        window.desktopApi && window.desktopApi.isDesktop
-          ? await window.desktopApi.readClipboard()
-          : await navigator.clipboard.readText();
-      if (!clip) return showToast('剪贴板为空');
+      let clip = '';
+      if (tauriInvoke) {
+        clip = await invokeCmd('read_clipboard');
+      } else {
+        clip = await navigator.clipboard.readText();
+      }
+      if (!clip || !clip.trim()) return showToast('剪贴板为空');
       els.urlInput.value = clip;
       doParse();
     } catch (_) {
-      showToast('未获取到剪贴板内容，请手动 Ctrl+V 粘贴');
+      showToast('读取剪贴板失败');
     }
   }
 
   els.parseBtn.addEventListener('click', doParse);
   els.pasteParseBtn.addEventListener('click', pasteAndParse);
-  els.emptyPasteBtn.addEventListener('click', pasteAndParse);
   els.clearInputBtn.addEventListener('click', () => {
     els.urlInput.value = '';
     els.errorBox.classList.add('hidden');
@@ -510,23 +500,26 @@
 
   els.openDirBtn.addEventListener('click', () => openFolder(''));
   els.clearHistoryBtn.addEventListener('click', async () => {
-    await api('/api/history/clear', { method: 'POST' });
+    await invokeCmd('clear_history');
     renderHistory([]);
     showToast('历史记录已清空');
   });
 
   // ------------------------- 设置 & 扫码登录 -------------------------
   async function loadState() {
-    const data = await api('/api/state');
+    const data = await invokeCmd('get_state');
+    if (data.proxyPort) {
+      proxyPort = data.proxyPort;
+    }
     applyTheme(data.settings.theme || 'light');
     els.downloadDirInput.value = data.settings.downloadDir;
     els.imageFormatSelect.value = data.settings.imageFormat;
-    els.cookieBadge.textContent = data.settings.hasCookie ? '● 在线' : '未登录';
+    els.cookieBadge.textContent = data.settings.hasCookie ? '已登录' : '未登录';
     els.cookieBadge.className = data.settings.hasCookie ? 'status-dot status-on' : 'status-dot status-off';
-    els.qrLoginTopBtn.textContent = data.settings.hasCookie ? '📱 重新扫码登录' : '📱 扫码登录小红书';
+    els.qrLoginTopBtn.textContent = data.settings.hasCookie ? '重新登录' : '扫码登录';
     els.cookieStatusText.textContent = data.settings.hasCookie
-      ? `当前已保存 Cookie：${data.settings.cookiePreview}（留空保存将保留原 Cookie）`
-      : '当前未登录小红书账号';
+      ? `已保存：${data.settings.cookiePreview}`
+      : '未登录';
     renderHistory(data.history);
   }
 
@@ -540,61 +533,49 @@
   els.cancelSettingsBtn.addEventListener('click', closeSettings);
 
   els.pickDirBtn.addEventListener('click', async () => {
-    if (window.desktopApi && window.desktopApi.isDesktop) {
-      const picked = await window.desktopApi.pickOutputDir(els.downloadDirInput.value.trim());
+    try {
+      const picked = await invokeCmd('pick_dir', {
+        defaultPath: els.downloadDirInput.value.trim() || null,
+      });
       if (picked) els.downloadDirInput.value = picked;
-      return;
-    }
-    const res = await api('/api/pick-dir', { method: 'POST' });
-    if (res.ok && res.path) els.downloadDirInput.value = res.path;
+    } catch (_) {}
   });
 
   els.saveSettingsBtn.addEventListener('click', async () => {
     const patch = {
       downloadDir: els.downloadDirInput.value.trim(),
       imageFormat: els.imageFormatSelect.value,
+      cookie: null,
+      theme: null,
     };
     if (els.cookieInput.value.trim()) {
       patch.cookie = els.cookieInput.value.trim();
     }
-    await api('/api/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
+    await invokeCmd('update_settings', { patch });
     await loadState();
     closeSettings();
     showToast('偏好设置已保存');
   });
 
   async function triggerQrLogin(btn) {
-    if (!window.desktopApi || !window.desktopApi.loginXhsQr) {
-      showToast('扫码一键获取需要在桌面客户端中使用');
-      return;
-    }
     const origText = btn.textContent;
     btn.disabled = true;
-    btn.textContent = '等待扫码登录...';
-    showToast('已打开小红书官方登录窗口，请用手机 App 扫码登录');
+    btn.textContent = '等待扫码...';
+    showToast('已打开小红书登录窗口，请扫码登录');
     try {
-      const res = await window.desktopApi.loginXhsQr();
-      if (res && res.ok && res.cookie) {
-        await api('/api/settings', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cookie: res.cookie }),
-        });
+      const res = await invokeCmd('xhs_qr_login');
+      if (res && res.ok) {
         await loadState();
         els.cookieInput.value = '';
-        const who = res.nickname ? `（账号：${res.nickname}）` : '';
-        showToast(`✅ 小红书登录成功${who}，已保存 ${res.count || ''} 项 Cookie`);
+        const who = res.nickname ? `（${res.nickname}）` : '';
+        showToast(`登录成功${who}`);
       } else if (res && res.cancelled) {
         showToast('已取消扫码登录');
       } else {
-        showToast(`获取 Cookie 失败: ${(res && res.error) || '未知错误'}`);
+        showToast(`登录失败: ${(res && res.error) || '未知错误'}`);
       }
     } catch (err) {
-      showToast(`扫码登录异常: ${err.message}`);
+      showToast(`扫码登录异常: ${formatErr(err)}`);
     } finally {
       btn.disabled = false;
       btn.textContent = origText;
@@ -605,18 +586,11 @@
   els.qrLoginModalBtn.addEventListener('click', () => triggerQrLogin(els.qrLoginModalBtn));
 
   els.clearCookieBtn.addEventListener('click', async () => {
-    await api('/api/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cookie: '' }),
-    });
-    if (window.desktopApi && window.desktopApi.logoutXhsSession) {
-      await window.desktopApi.logoutXhsSession();
-    }
+    await invokeCmd('xhs_logout');
     els.cookieInput.value = '';
     await loadState();
-    showToast('Cookie 与登录会话已清除');
+    showToast('登录会话已清除');
   });
 
-  loadState().catch((err) => showToast(err.message));
+  loadState().catch((err) => showToast(formatErr(err)));
 })();

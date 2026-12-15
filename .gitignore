@@ -1,14 +1,17 @@
-# 本地运行时数据、Cookie 与下载目录（绝不提交）
+# Rust / Tauri build artifacts
+src-tauri/target/
+src-tauri/bin/
+src-tauri/gen/
+src-tauri/icons/
+
+# Runtime user data & downloads (never commit)
 data/
 downloads/
+*.log
 
-# 构建产物与打包临时内置二进制
+# Legacy / local temp
+node_modules/
 dist/
 vendor/
-
-# 依赖与系统文件
-node_modules/
 .DS_Store
 Thumbs.db
-*.log
-*.tmp
