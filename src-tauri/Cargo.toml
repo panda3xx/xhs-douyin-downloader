@@ -1,6 +1,6 @@
 [package]
 name = "xhs-douyin-downloader"
-version = "2.0.2"
+version = "2.0.3"
 description = "小红书 & 抖音无水印解析下载（Rust + Tauri 2）"
 authors = ["panda3xx"]
 license = "GPL-3.0"
