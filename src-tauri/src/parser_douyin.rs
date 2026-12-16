@@ -377,7 +377,8 @@ pub async fn parse_douyin_url(raw_input: &str) -> Result<ParsedNote, String> {
         .await
         .map_err(|e| format!("请求抖音失败: {e}"))?;
     let mut final_url = resp.url().to_string();
-    let html = resp.text().await.map_err(|e| format!("读取页面失败: {e}"))?;
+    let raw_bytes = resp.bytes().await.map_err(|e| format!("读取页面失败: {e}"))?;
+    let html = String::from_utf8_lossy(&raw_bytes).into_owned();
 
     let mut parsed_note: Option<ParsedNote> = None;
     if let Ok(Some(rd)) = extract_router_data_from_html(&html) {
@@ -410,7 +411,8 @@ pub async fn parse_douyin_url(raw_input: &str) -> Result<ParsedNote, String> {
         for share_url in share_urls {
             if let Ok(r) = client.get(&share_url).headers(headers.clone()).send().await {
                 let u = r.url().to_string();
-                if let Ok(text) = r.text().await {
+                if let Ok(raw_b) = r.bytes().await {
+                    let text = String::from_utf8_lossy(&raw_b);
                     if let Ok(Some(rd)) = extract_router_data_from_html(&text) {
                         if let Some(raw) = locate_douyin_item(&rd) {
                             final_url = u;
@@ -458,6 +460,8 @@ mod tests {
         let rd = extract_router_data_from_html(html).unwrap().unwrap();
         let raw = locate_douyin_item(&rd).unwrap();
         let note = normalize_douyin_item(raw, "https://www.iesdouyin.com/share/slides/7412345678901234568/");
+        assert_eq!(note.title, "抖音实况");
+        assert_eq!(note.author.nickname, "作者B");
         assert_eq!(note.platform, "douyin");
         assert_eq!(note.items.len(), 1);
         assert_eq!(note.counts.live_videos, 1);

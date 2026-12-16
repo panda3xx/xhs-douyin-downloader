@@ -197,13 +197,12 @@ fn sanitize_js_state_to_json(raw: &str) -> String {
 
 fn strip_js_constructor(input: &str, prefix: &str, replacement: &str) -> String {
     let mut out = String::with_capacity(input.len());
-    let bytes = input.as_bytes();
     let mut i = 0;
     let mut in_str = false;
     let mut escape = false;
 
-    while i < bytes.len() {
-        let ch = bytes[i] as char;
+    while i < input.len() {
+        let ch = input[i..].chars().next().unwrap();
         if in_str {
             out.push(ch);
             if escape {
@@ -213,7 +212,7 @@ fn strip_js_constructor(input: &str, prefix: &str, replacement: &str) -> String 
             } else if ch == '"' {
                 in_str = false;
             }
-            i += 1;
+            i += ch.len_utf8();
             continue;
         }
         if ch == '"' {
@@ -227,8 +226,8 @@ fn strip_js_constructor(input: &str, prefix: &str, replacement: &str) -> String 
             let mut depth = 1usize;
             let mut s_in = false;
             let mut s_esc = false;
-            while j < bytes.len() && depth > 0 {
-                let c = bytes[j] as char;
+            while j < input.len() && depth > 0 {
+                let c = input[j..].chars().next().unwrap();
                 if s_in {
                     if s_esc {
                         s_esc = false;
@@ -244,15 +243,14 @@ fn strip_js_constructor(input: &str, prefix: &str, replacement: &str) -> String 
                 } else if c == ')' {
                     depth -= 1;
                 }
-                j += 1;
+                j += c.len_utf8();
             }
             out.push_str(replacement);
             i = j;
             continue;
         }
-        let next_ch = input[i..].chars().next().unwrap();
-        out.push(next_ch);
-        i += next_ch.len_utf8();
+        out.push(ch);
+        i += ch.len_utf8();
     }
     out
 }
@@ -597,7 +595,8 @@ pub async fn parse_xhs_url(raw_input: &str, cookie: &str) -> Result<ParsedNote, 
             }
         }
 
-        html = resp.text().await.map_err(|e| format!("读取页面失败: {e}"))?;
+        let raw_bytes = resp.bytes().await.map_err(|e| format!("读取页面失败: {e}"))?;
+        html = String::from_utf8_lossy(&raw_bytes).into_owned();
         break;
     }
 
@@ -642,6 +641,9 @@ mod tests {
         let state = extract_initial_state_from_html(html).unwrap().unwrap();
         let note = locate_note_object(&state, "67a1b2c3d4e5f60718293a4b").unwrap();
         let norm = normalize_note_data(note, "https://www.xiaohongshu.com/explore/67a1b2c3d4e5f60718293a4b");
+        assert_eq!(norm.title, "实况合集");
+        assert_eq!(norm.desc, "测试");
+        assert_eq!(norm.author.nickname, "作者A");
         assert_eq!(norm.note_type, "live");
         assert_eq!(norm.items.len(), 2);
         assert_eq!(norm.counts.live_videos, 1);

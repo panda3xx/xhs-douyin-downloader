@@ -183,12 +183,10 @@ jobs:
           files: dist/*
           name: "XhsDouyinDownloader ${{ github.ref_name }}"
           body: |
-            ## v2.0.0（Rust + Tauri 2 重写）
+            ## ${{ github.ref_name }}（Rust + Tauri 2）
 
-            - 核心后端全面由 Electron / Node.js 重写为 **Rust + Tauri 2**，大幅缩减安装包体积与内存占用
-            - 完整保留小红书（图文 / Live 实况 / 视频 / 官方扫码登录）与抖音（免 Cookie 无水印视频 / 图集 / Live 实况）解析能力
-            - 完整保留批量转微信 GIF（≤ 300px / ≤ 980 KB）与 Telegram 贴纸（WebM / WebP）能力
-            - Apple 极简毛玻璃界面（浅色 / 深色切换）
+            - 修复小红书解析时标题、作者名、正文与标签的中文 UTF-8 乱码问题
+            - 补齐 UTF-8 编码解析保护与中文断言单元测试
 
             ### 安装包
             - **Windows x64**：`setup.exe`（NSIS 安装包）/ `portable.zip`（绿色便携版）
