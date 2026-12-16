@@ -79,97 +79,232 @@ fn build_watermark_free_image_url(img: &Value) -> String {
 struct StreamPick {
     url: String,
     backups: Vec<String>,
+    audio_url: String,
+    audio_backups: Vec<String>,
     width: u32,
     height: u32,
 }
 
+fn json_u64(v: &Value, keys: &[&str]) -> u64 {
+    for k in keys {
+        if let Some(n) = v.get(*k).and_then(|x| x.as_u64()) {
+            return n;
+        }
+    }
+    0
+}
+
+fn json_str<'a>(v: &'a Value, keys: &[&str]) -> &'a str {
+    for k in keys {
+        if let Some(s) = v.get(*k).and_then(|x| x.as_str()) {
+            if !s.is_empty() {
+                return s;
+            }
+        }
+    }
+    ""
+}
+
+fn json_str_vec(v: &Value, keys: &[&str]) -> Vec<String> {
+    for k in keys {
+        if let Some(arr) = v.get(*k).and_then(|x| x.as_array()) {
+            let list: Vec<String> = arr
+                .iter()
+                .filter_map(|u| u.as_str())
+                .map(normalize_url_protocol)
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !list.is_empty() {
+                return list;
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn is_watermarked_stream(s: &Value, master_url: &str) -> bool {
+    let stream_type = json_u64(s, &["streamType", "stream_type"]);
+    let stream_desc = json_str(s, &["streamDesc", "stream_desc"]).to_ascii_lowercase();
+    if stream_type == 259 || stream_desc == "web_259" || stream_desc.contains("watermark") {
+        return true;
+    }
+    if master_url.contains("/stream/79/") && master_url.contains("_259.") {
+        return true;
+    }
+    false
+}
+
+fn pick_best_audio_stream(media_v2: Option<&Value>, prefer_audio_id: Option<u64>) -> (String, Vec<String>) {
+    let Some(audio_obj) = media_v2
+        .and_then(|m| m.get("audio_stream").or_else(|| m.get("audioStream")))
+        .and_then(|v| v.as_object())
+    else {
+        return (String::new(), Vec::new());
+    };
+
+    let mut tracks: Vec<&Value> = Vec::new();
+    for arr in audio_obj.values() {
+        if let Some(list) = arr.as_array() {
+            for item in list {
+                let master = json_str(item, &["master_url", "masterUrl"]);
+                let backups = json_str_vec(item, &["backup_urls", "backupUrls"]);
+                if !master.is_empty() || !backups.is_empty() {
+                    tracks.push(item);
+                }
+            }
+        }
+    }
+    if tracks.is_empty() {
+        return (String::new(), Vec::new());
+    }
+
+    tracks.sort_by(|a, b| {
+        let a_pref = prefer_audio_id
+            .map(|id| json_u64(a, &["stream_type", "streamType"]) == id)
+            .unwrap_or(false);
+        let b_pref = prefer_audio_id
+            .map(|id| json_u64(b, &["stream_type", "streamType"]) == id)
+            .unwrap_or(false);
+        b_pref.cmp(&a_pref).then_with(|| {
+            json_u64(b, &["audio_bitrate", "audioBitrate", "avg_bitrate", "avgBitrate"])
+                .cmp(&json_u64(a, &["audio_bitrate", "audioBitrate", "avg_bitrate", "avgBitrate"]))
+        })
+    });
+
+    let best = tracks[0];
+    let backups = json_str_vec(best, &["backup_urls", "backupUrls"]);
+    let master = {
+        let m = normalize_url_protocol(json_str(best, &["master_url", "masterUrl"]));
+        if !m.is_empty() {
+            m
+        } else {
+            backups.first().cloned().unwrap_or_default()
+        }
+    };
+    (master, backups)
+}
+
 fn pick_best_stream_url(stream: Option<&Value>) -> StreamPick {
+    pick_best_video_stream(stream, None)
+}
+
+fn pick_best_video_stream(stream: Option<&Value>, media_v2: Option<&Value>) -> StreamPick {
     let empty = StreamPick {
         url: String::new(),
         backups: Vec::new(),
+        audio_url: String::new(),
+        audio_backups: Vec::new(),
         width: 0,
         height: 0,
     };
-    let Some(obj) = stream.and_then(|v| v.as_object()) else {
+
+    let v2_stream = media_v2
+        .and_then(|m| m.get("stream"))
+        .filter(|v| v.as_object().map(|o| !o.is_empty()).unwrap_or(false));
+    let Some(obj) = v2_stream.or(stream).and_then(|v| v.as_object()) else {
         return empty;
     };
 
-    let preferred = ["h264", "EF4", "h265", "EF5", "av1", "EF6", "EF7"];
-    let mut keys: Vec<&str> = preferred.to_vec();
-    for k in obj.keys() {
-        if !preferred.contains(&k.as_str()) {
-            keys.push(k.as_str());
-        }
+    struct Candidate {
+        url: String,
+        backups: Vec<String>,
+        audio_url: String,
+        audio_backups: Vec<String>,
+        width: u32,
+        height: u32,
+        video_bitrate: u64,
+        weight: u64,
+        is_watermarked: bool,
+        has_audio: bool,
+        is_dash: bool,
     }
 
-    for codec in keys {
-        let Some(arr) = obj.get(codec).and_then(|v| v.as_array()) else {
+    let mut all: Vec<Candidate> = Vec::new();
+    for arr in obj.values() {
+        let Some(list) = arr.as_array() else {
             continue;
         };
-        let mut candidates: Vec<&Value> = arr
-            .iter()
-            .filter(|s| {
-                s.get("masterUrl").and_then(|u| u.as_str()).map(|x| !x.is_empty()).unwrap_or(false)
-                    || s.get("backupUrls")
-                        .and_then(|b| b.as_array())
-                        .map(|a| !a.is_empty())
-                        .unwrap_or(false)
-            })
-            .collect();
-        if candidates.is_empty() {
-            continue;
-        }
+        for s in list {
+            let backups = json_str_vec(s, &["backupUrls", "backup_urls"]);
+            let master = {
+                let m = normalize_url_protocol(json_str(s, &["masterUrl", "master_url"]));
+                if !m.is_empty() {
+                    m
+                } else {
+                    backups.first().cloned().unwrap_or_default()
+                }
+            };
+            if master.is_empty() {
+                continue;
+            }
 
-        candidates.sort_by(|a, b| {
-            let area_a = a.get("width").and_then(|v| v.as_u64()).unwrap_or(0)
-                * a.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
-            let area_b = b.get("width").and_then(|v| v.as_u64()).unwrap_or(0)
-                * b.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
-            area_b
-                .cmp(&area_a)
-                .then_with(|| {
-                    b.get("videoBitrate")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or(0)
-                        .cmp(&a.get("videoBitrate").and_then(|v| v.as_u64()).unwrap_or(0))
-                })
-                .then_with(|| {
-                    b.get("weight")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or(0)
-                        .cmp(&a.get("weight").and_then(|v| v.as_u64()).unwrap_or(0))
-                })
-        });
+            let width = json_u64(s, &["width"]) as u32;
+            let height = json_u64(s, &["height"]) as u32;
+            let video_bitrate = json_u64(s, &["videoBitrate", "video_bitrate", "avgBitrate", "avg_bitrate"]);
+            let audio_bitrate = json_u64(s, &["audioBitrate", "audio_bitrate"]);
+            let audio_channels = json_u64(s, &["audioChannels", "audio_channels"]);
+            let weight = json_u64(s, &["weight"]);
+            let fmt = json_str(s, &["format"]).to_ascii_lowercase();
+            let is_dash = (audio_bitrate == 0 && audio_channels == 0)
+                && (fmt == "fmp4" || master.contains(".m4s"));
 
-        let best = candidates[0];
-        let backups: Vec<String> = best
-            .get("backupUrls")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|u| u.as_str())
-                    .map(normalize_url_protocol)
-                    .filter(|s| !s.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default();
-        let master = best
-            .get("masterUrl")
-            .and_then(|u| u.as_str())
-            .map(normalize_url_protocol)
-            .filter(|s| !s.is_empty())
-            .or_else(|| backups.first().cloned())
-            .unwrap_or_default();
-        if !master.is_empty() {
-            return StreamPick {
+            let (audio_url, audio_backups) = if is_dash {
+                let prefer_id = s
+                    .get("opaque1")
+                    .and_then(|o| o.get("prefer_audio"))
+                    .and_then(|v| v.as_str())
+                    .and_then(|x| x.parse::<u64>().ok());
+                pick_best_audio_stream(media_v2, prefer_id)
+            } else {
+                (String::new(), Vec::new())
+            };
+
+            let has_audio = !is_dash || !audio_url.is_empty();
+            let is_watermarked = is_watermarked_stream(s, &master);
+
+            all.push(Candidate {
                 url: master,
                 backups,
-                width: best.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-                height: best.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-            };
+                audio_url,
+                audio_backups,
+                width,
+                height,
+                video_bitrate,
+                weight,
+                is_watermarked,
+                has_audio,
+                is_dash,
+            });
         }
     }
-    empty
+
+    if all.is_empty() {
+        return empty;
+    }
+
+    all.sort_by(|a, b| {
+        a.is_watermarked
+            .cmp(&b.is_watermarked)
+            .then_with(|| b.has_audio.cmp(&a.has_audio))
+            .then_with(|| {
+                let area_a = (a.width as u64) * (a.height as u64);
+                let area_b = (b.width as u64) * (b.height as u64);
+                area_b.cmp(&area_a)
+            })
+            .then_with(|| b.video_bitrate.cmp(&a.video_bitrate))
+            .then_with(|| a.is_dash.cmp(&b.is_dash))
+            .then_with(|| b.weight.cmp(&a.weight))
+    });
+
+    let best = all.remove(0);
+    StreamPick {
+        url: best.url,
+        backups: best.backups,
+        audio_url: best.audio_url,
+        audio_backups: best.audio_backups,
+        width: best.width,
+        height: best.height,
+    }
 }
 
 /// 将小红书 SSR 的 JS 字面量（含 `undefined`、`new Map(...)`、`new Set(...)`）安全清洗为标准 JSON
@@ -371,19 +506,32 @@ pub fn normalize_note_data(note: &Value, source_url: &str) -> ParsedNote {
             .and_then(|c| c.get("originVideoKey"))
             .and_then(|k| k.as_str())
             .unwrap_or("");
-        let stream_pick = pick_best_stream_url(video.get("media").and_then(|m| m.get("stream")));
+        let media_v2_val: Option<Value> = video
+            .get("mediaV2")
+            .and_then(|v| v.as_str())
+            .and_then(|s| serde_json::from_str::<Value>(s).ok());
+        let stream_pick = pick_best_video_stream(
+            video.get("media").and_then(|m| m.get("stream")),
+            media_v2_val.as_ref(),
+        );
         let origin_url = if !origin_key.is_empty() {
             format!("https://sns-video-bd.xhscdn.com/{origin_key}")
         } else {
             String::new()
         };
-        let primary_url = if !origin_url.is_empty() {
+        let use_origin = !origin_url.is_empty();
+        let primary_url = if use_origin {
             origin_url.clone()
         } else {
             stream_pick.url.clone()
         };
+        let (audio_url, audio_backup_urls) = if use_origin {
+            (String::new(), Vec::new())
+        } else {
+            (stream_pick.audio_url.clone(), stream_pick.audio_backups.clone())
+        };
         let mut backup_urls = Vec::new();
-        if !origin_url.is_empty() && !stream_pick.url.is_empty() && stream_pick.url != origin_url {
+        if use_origin && !stream_pick.url.is_empty() && stream_pick.url != origin_url {
             backup_urls.push(stream_pick.url.clone());
         }
         for b in stream_pick.backups {
@@ -405,6 +553,8 @@ pub fn normalize_note_data(note: &Value, source_url: &str) -> ParsedNote {
                 label: "无水印视频".to_string(),
                 url: primary_url,
                 backup_urls,
+                audio_url,
+                audio_backup_urls,
                 cover_url: cover_img.clone(),
                 ext: ".mp4".to_string(),
                 width: if stream_pick.width > 0 {
@@ -433,6 +583,8 @@ pub fn normalize_note_data(note: &Value, source_url: &str) -> ParsedNote {
                 label: "封面".to_string(),
                 url: cover_img.clone(),
                 backup_urls: Vec::new(),
+                audio_url: String::new(),
+                audio_backup_urls: Vec::new(),
                 cover_url: cover_img,
                 ext: ".jpg".to_string(),
                 width: 0,
@@ -452,6 +604,8 @@ pub fn normalize_note_data(note: &Value, source_url: &str) -> ParsedNote {
                 StreamPick {
                     url: String::new(),
                     backups: Vec::new(),
+                    audio_url: String::new(),
+                    audio_backups: Vec::new(),
                     width: 0,
                     height: 0,
                 }
@@ -464,6 +618,8 @@ pub fn normalize_note_data(note: &Value, source_url: &str) -> ParsedNote {
                     label: format!("图 {}（Live 实况）", idx + 1),
                     url: live_pick.url,
                     backup_urls: live_pick.backups,
+                    audio_url: String::new(),
+                    audio_backup_urls: Vec::new(),
                     cover_url: img_url,
                     ext: ".mp4".to_string(),
                     width: if live_pick.width > 0 {
@@ -487,6 +643,8 @@ pub fn normalize_note_data(note: &Value, source_url: &str) -> ParsedNote {
                     label: format!("图 {}", idx + 1),
                     url: img_url.clone(),
                     backup_urls: Vec::new(),
+                    audio_url: String::new(),
+                    audio_backup_urls: Vec::new(),
                     cover_url: img_url,
                     ext: ".jpg".to_string(),
                     width: img.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
@@ -649,5 +807,72 @@ mod tests {
         assert_eq!(norm.counts.live_videos, 1);
         assert_eq!(norm.counts.images, 1);
         assert_eq!(norm.items[0].url, "https://sns-video-qc.xhscdn.com/live1.mp4");
+    }
+
+    #[test]
+    fn test_video_prefers_no_watermark_1080p_dash_over_watermarked_259() {
+        let media_v2 = serde_json::json!({
+            "stream": {
+                "EF4": [{
+                    "stream_type": 259,
+                    "stream_desc": "WEB_259",
+                    "format": "mp4",
+                    "width": 1280,
+                    "height": 720,
+                    "video_bitrate": 2364005,
+                    "audio_bitrate": 64005,
+                    "audio_channels": 2,
+                    "master_url": "http://sns-video-v6.xhscdn.com/stream/79/110/259/wm_259.mp4",
+                    "backup_urls": []
+                }],
+                "EF5": [{
+                    "stream_type": 3051,
+                    "stream_desc": "FMP4_1080P_3051_web",
+                    "format": "fmp4",
+                    "width": 1920,
+                    "height": 1080,
+                    "video_bitrate": 1331335,
+                    "audio_bitrate": 0,
+                    "audio_channels": 0,
+                    "master_url": "http://sns-video-v6.xhscdn.com/stream/1/110/3051/clean_3051.m4s",
+                    "backup_urls": ["http://sns-bak-v1.xhscdn.com/stream/1/110/3051/clean_3051.m4s"],
+                    "opaque1": { "prefer_audio": "103" }
+                }]
+            },
+            "audio_stream": {
+                "AAC": [
+                    {
+                        "stream_type": 101,
+                        "audio_bitrate": 98190,
+                        "master_url": "http://sns-video-v6.xhscdn.com/stream/79/110/101/a_101.m4a",
+                        "backup_urls": []
+                    },
+                    {
+                        "stream_type": 103,
+                        "audio_bitrate": 194183,
+                        "master_url": "http://sns-video-v6.xhscdn.com/stream/79/110/103/a_103.m4a",
+                        "backup_urls": ["http://sns-bak-v1.xhscdn.com/stream/79/110/103/a_103.m4a"]
+                    }
+                ]
+            }
+        });
+        let note = serde_json::json!({
+            "noteId": "6a641c57000000000402a01b",
+            "type": "video",
+            "title": "08北京奥运会开幕式",
+            "desc": "测试视频",
+            "user": { "nickname": "测试作者", "userId": "u2" },
+            "video": {
+                "capa": { "duration": 540 },
+                "mediaV2": media_v2.to_string(),
+                "media": { "stream": {} }
+            }
+        });
+        let norm = normalize_note_data(&note, "https://www.xiaohongshu.com/discovery/item/6a641c57000000000402a01b");
+        assert_eq!(norm.items.len(), 1);
+        assert_eq!(norm.items[0].width, 1920);
+        assert_eq!(norm.items[0].height, 1080);
+        assert!(norm.items[0].url.contains("clean_3051.m4s"));
+        assert!(norm.items[0].audio_url.contains("a_103.m4a"));
     }
 }

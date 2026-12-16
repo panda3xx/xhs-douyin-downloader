@@ -179,7 +179,8 @@ pub async fn fetch_media_buffer(
     }
 
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(45))
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(300))
         .build()
         .map_err(|e| format!("初始化下载客户端失败: {e}"))?;
 
@@ -261,6 +262,49 @@ pub async fn download_item_to_dir(
     ffmpeg_bin: &Path,
 ) -> Result<SavedFileInfo, String> {
     fs::create_dir_all(target_dir).map_err(|e| format!("创建目录失败: {e}"))?;
+
+    // DASH 音视频分离流（例如小红书无水印 1080P EF5 + AAC 音轨）：下载双轨并无损合流为标准 MP4
+    if !item.audio_url.trim().is_empty() {
+        let video_buf = fetch_media_buffer(&item.url, &item.backup_urls, &item.platform).await?;
+        let audio_buf =
+            fetch_media_buffer(&item.audio_url, &item.audio_backup_urls, &item.platform).await?;
+        let tmp_v = make_temp_path("dash_v", ".m4s");
+        let tmp_a = make_temp_path("dash_a", ".m4a");
+        fs::write(&tmp_v, &video_buf).map_err(|e| format!("写入临时视频轨失败: {e}"))?;
+        fs::write(&tmp_a, &audio_buf).map_err(|e| format!("写入临时音频轨失败: {e}"))?;
+
+        let out_path = unique_file_path(target_dir, stem, ".mp4");
+        let args = vec![
+            "-y".to_string(),
+            "-i".to_string(),
+            tmp_v.to_string_lossy().to_string(),
+            "-i".to_string(),
+            tmp_a.to_string_lossy().to_string(),
+            "-map".to_string(),
+            "0:v:0".to_string(),
+            "-map".to_string(),
+            "1:a:0".to_string(),
+            "-c".to_string(),
+            "copy".to_string(),
+            "-movflags".to_string(),
+            "+faststart".to_string(),
+            out_path.to_string_lossy().to_string(),
+        ];
+        let mux_res = run_ffmpeg(ffmpeg_bin, &args).await;
+        let _ = fs::remove_file(&tmp_v);
+        let _ = fs::remove_file(&tmp_a);
+        mux_res?;
+
+        let size = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
+        return Ok(SavedFileInfo {
+            label: item.label.clone(),
+            kind: item.kind.clone(),
+            path: out_path.to_string_lossy().to_string(),
+            size,
+            ext: ".mp4".to_string(),
+        });
+    }
+
     let buf = fetch_media_buffer(&item.url, &item.backup_urls, &item.platform).await?;
     let detected_ext = detect_ext_from_magic(&buf, &item.ext);
     let is_image = item.kind == "image" || item.kind == "cover";

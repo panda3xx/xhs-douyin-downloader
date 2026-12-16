@@ -18,6 +18,10 @@ pub struct MediaItem {
     #[serde(default)]
     pub backup_urls: Vec<String>,
     #[serde(default)]
+    pub audio_url: String,
+    #[serde(default)]
+    pub audio_backup_urls: Vec<String>,
+    #[serde(default)]
     pub cover_url: String,
     pub ext: String,
     #[serde(default)]
