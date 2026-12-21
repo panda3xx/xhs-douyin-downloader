@@ -237,36 +237,71 @@ async fn read_clipboard(app: AppHandle) -> Result<String, String> {
         .map_err(|e| format!("读取剪贴板失败: {e}"))
 }
 
-async fn verify_xhs_user_me(cookie_header: &str) -> Option<String> {
+fn extract_logged_in_user_from_html(html: &str) -> Option<String> {
+    let state = parser_xhs::extract_initial_state_from_html(html).ok()??;
+    let user = state.get("user")?;
+    let logged_in = user
+        .get("loggedIn")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let info = user.get("userInfo").unwrap_or(&Value::Null);
+    let guest = info.get("guest").and_then(|v| v.as_bool()).unwrap_or(false);
+    let user_id = info
+        .get("userId")
+        .or_else(|| info.get("user_id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let nickname = info
+        .get("nickname")
+        .or_else(|| info.get("nickName"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    if (logged_in && !guest) || (!guest && !user_id.is_empty()) {
+        return Some(nickname);
+    }
+    None
+}
+
+async fn verify_xhs_login(cookie_header: &str) -> Option<String> {
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(12))
         .build()
         .ok()?;
-    let mut headers = HeaderMap::new();
-    headers.insert(USER_AGENT, HeaderValue::from_static(parser_xhs::DESKTOP_UA));
-    headers.insert(REFERER, HeaderValue::from_static("https://www.xiaohongshu.com/"));
-    headers.insert(COOKIE, HeaderValue::from_str(cookie_header).ok()?);
 
-    let resp = client
-        .get("https://edith.xiaohongshu.com/api/sns/web/v2/user/me")
-        .headers(headers)
-        .send()
-        .await
-        .ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    let val: Value = resp.json().await.ok()?;
-    let data = val.get("data")?;
-    let guest = data.get("guest").and_then(|v| v.as_bool()).unwrap_or(true);
-    let user_id = data.get("user_id").and_then(|v| v.as_str()).unwrap_or("");
-    if !guest && !user_id.is_empty() {
-        let nickname = data
-            .get("nickname")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        return Some(nickname);
+    let mut current_url = "https://www.xiaohongshu.com/explore".to_string();
+    for _ in 0..4 {
+        let mut headers = HeaderMap::new();
+        headers.insert(USER_AGENT, HeaderValue::from_static(parser_xhs::DESKTOP_UA));
+        headers.insert(
+            reqwest::header::ACCEPT,
+            HeaderValue::from_static("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"),
+        );
+        headers.insert(
+            reqwest::header::ACCEPT_LANGUAGE,
+            HeaderValue::from_static("zh-CN,zh;q=0.9"),
+        );
+        headers.insert(REFERER, HeaderValue::from_static("https://www.xiaohongshu.com/"));
+        headers.insert(COOKIE, HeaderValue::from_str(cookie_header).ok()?);
+
+        let resp = client.get(&current_url).headers(headers).send().await.ok()?;
+        if resp.status().is_redirection() {
+            let loc = resp.headers().get("location")?.to_str().ok()?;
+            if loc.contains("/login") || loc.contains("captcha") {
+                return None;
+            }
+            let base = url::Url::parse(&current_url).ok()?;
+            current_url = base.join(loc).ok()?.to_string();
+            continue;
+        }
+        if !resp.status().is_success() {
+            return None;
+        }
+        let raw_bytes = resp.bytes().await.ok()?;
+        let html = String::from_utf8_lossy(&raw_bytes);
+        return extract_logged_in_user_from_html(&html);
     }
     None
 }
@@ -293,10 +328,14 @@ async fn xhs_qr_login(
         .build()
         .map_err(|e| format!("打开登录窗口失败: {e}"))?;
 
+    let root_url = tauri::Url::parse("https://www.xiaohongshu.com/").unwrap();
+    let apex_url = tauri::Url::parse("https://xiaohongshu.com/").unwrap();
     let edith_url = tauri::Url::parse("https://edith.xiaohongshu.com/").unwrap();
 
-    for _ in 0..180 {
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+    let mut last_sig = String::new();
+
+    for tick in 0..180u32 {
+        tokio::time::sleep(Duration::from_millis(1200)).await;
         let Some(win) = app.get_webview_window("xhs-login") else {
             return Ok(QrLoginResponse {
                 ok: false,
@@ -308,7 +347,7 @@ async fn xhs_qr_login(
         };
 
         let mut merged: HashMap<String, String> = HashMap::new();
-        for u in [&login_url, &edith_url] {
+        for u in [&login_url, &root_url, &apex_url, &edith_url] {
             if let Ok(list) = win.cookies_for_url(u.clone()) {
                 for c in list {
                     merged.insert(c.name().to_string(), c.value().to_string());
@@ -317,22 +356,33 @@ async fn xhs_qr_login(
         }
 
         if merged.contains_key("web_session") && merged.len() >= 2 {
+            let sig = format!(
+                "{}|{}|{}",
+                merged.get("web_session").map(String::as_str).unwrap_or(""),
+                merged.get("id_token").map(String::as_str).unwrap_or(""),
+                merged.len()
+            );
+            if sig == last_sig && tick % 4 != 0 {
+                continue;
+            }
+            last_sig = sig;
+
             let cookie_str = merged
                 .iter()
                 .map(|(k, v)| format!("{k}={v}"))
                 .collect::<Vec<_>>()
                 .join("; ");
 
-            if let Some(nickname) = verify_xhs_user_me(&cookie_str).await {
+            if let Some(nickname) = verify_xhs_login(&cookie_str).await {
                 let count = merged.len();
                 {
                     let mut guard = state.store.lock().await;
-                    let _ = guard.update_settings(SettingsPatch {
+                    guard.update_settings(SettingsPatch {
                         download_dir: None,
                         image_format: None,
                         cookie: Some(cookie_str),
                         theme: None,
-                    });
+                    })?;
                 }
                 let _ = win.close();
                 return Ok(QrLoginResponse {
@@ -436,4 +486,24 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_extract_logged_in_user_from_html() {
+        let guest_html = r#"<script>window.__INITIAL_STATE__={"user":{"loggedIn":false,"userInfo":{}}}</script>"#;
+        assert_eq!(extract_logged_in_user_from_html(guest_html), None);
+
+        let guest_flag_html = r#"<script>window.__INITIAL_STATE__={"user":{"loggedIn":false,"userInfo":{"guest":true,"userId":"g1"}}}</script>"#;
+        assert_eq!(extract_logged_in_user_from_html(guest_flag_html), None);
+
+        let authed_html = r#"<script>window.__INITIAL_STATE__={"user":{"loggedIn":true,"userInfo":{"guest":false,"userId":"5f1234","nickname":"测试用户"}}}</script>"#;
+        assert_eq!(
+            extract_logged_in_user_from_html(authed_html),
+            Some("测试用户".to_string())
+        );
+    }
 }

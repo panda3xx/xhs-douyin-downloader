@@ -179,9 +179,8 @@ jobs:
           body: |
             ## ${{ github.ref_name }}（Rust + Tauri 2）
 
-            - 重绘 Apple 风格高清圆角透明图标（适配 Windows 任务栏、桌面快捷方式与 macOS Dock）
-            - 为 Windows NSIS 安装包与卸载程序配置专属图标（替换默认 NSIS 图标）
-            - 修正 Windows 卸载注册表 `DisplayIcon` 格式，修复系统卸载列表与 Geek Uninstaller 图标不显示问题
+            - 修复小红书扫码登录后无法抓取保存 Cookie 的问题（`edith.xiaohongshu.com/api/sns/web/v2/user/me` 返回 HTTP 406 拦截，已改为直接校验网页端 `/explore` SSR 登录态 `window.__INITIAL_STATE__.user`）
+            - 补齐多域名 Cookie 读取（`www.xiaohongshu.com` / `xiaohongshu.com` / `edith.xiaohongshu.com`）与写入错误透传
 
             ### 安装包
             - **Windows x64**：`setup.exe`（NSIS 覆盖安装包）/ `portable.zip`（绿色便携版）
