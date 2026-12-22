@@ -475,16 +475,17 @@ pub async fn convert_item_to_wechat_gif(
             }
         }
     } else {
-        let tiers: &[(u32, u32, u32, &str)] = &[
-            (300, 15, 192, "bayer:bayer_scale=3"),
-            (280, 12, 160, "bayer:bayer_scale=3"),
-            (260, 12, 128, "bayer:bayer_scale=2"),
-            (240, 10, 96, "bayer:bayer_scale=2"),
-            (220, 9, 80, "none"),
-            (200, 8, 64, "none"),
-            (180, 7, 48, "none"),
+        let tiers: &[(u32, u32, u32, &str, &str)] = &[
+            (300, 15, 192, "bayer:bayer_scale=3", "10"),
+            (280, 12, 160, "bayer:bayer_scale=3", "10"),
+            (260, 12, 128, "bayer:bayer_scale=2", "10"),
+            (240, 10, 96, "bayer:bayer_scale=2", "8"),
+            (220, 9, 80, "none", "8"),
+            (200, 8, 64, "none", "6"),
+            (180, 7, 48, "none", "6"),
+            (160, 6, 32, "none", "5"),
         ];
-        for &(size, fps, colors, dither) in tiers {
+        for &(size, fps, colors, dither, max_t) in tiers {
             let vf = format!(
                 "atadenoise,fps={fps},scale='min({size},iw)':'min({size},ih)':force_original_aspect_ratio=decrease:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors={colors}:stats_mode=diff[p];[s1][p]paletteuse=dither={dither}:diff_mode=rectangle"
             );
@@ -493,7 +494,7 @@ pub async fn convert_item_to_wechat_gif(
                 "-i".to_string(),
                 tmp_in.to_string_lossy().to_string(),
                 "-t".to_string(),
-                "10".to_string(),
+                max_t.to_string(),
                 "-vf".to_string(),
                 vf,
                 "-loop".to_string(),

@@ -500,9 +500,13 @@
 
   els.openDirBtn.addEventListener('click', () => openFolder(''));
   els.clearHistoryBtn.addEventListener('click', async () => {
-    await invokeCmd('clear_history');
-    renderHistory([]);
-    showToast('历史记录已清空');
+    try {
+      await invokeCmd('clear_history');
+      renderHistory([]);
+      showToast('历史记录已清空');
+    } catch (err) {
+      showToast(`清空失败: ${formatErr(err)}`);
+    }
   });
 
   // ------------------------- 设置 & 扫码登录 -------------------------
@@ -531,6 +535,8 @@
   const closeSettings = () => els.settingsModal.classList.add('hidden');
   els.closeSettingsBtn.addEventListener('click', closeSettings);
   els.cancelSettingsBtn.addEventListener('click', closeSettings);
+  const settingsBackdrop = els.settingsModal.querySelector('.modal-backdrop');
+  if (settingsBackdrop) settingsBackdrop.addEventListener('click', closeSettings);
 
   els.pickDirBtn.addEventListener('click', async () => {
     try {
@@ -551,20 +557,26 @@
     if (els.cookieInput.value.trim()) {
       patch.cookie = els.cookieInput.value.trim();
     }
-    await invokeCmd('update_settings', { patch });
-    await loadState();
-    closeSettings();
-    showToast('偏好设置已保存');
+    try {
+      await invokeCmd('update_settings', { patch });
+      await loadState();
+      closeSettings();
+      showToast('偏好设置已保存');
+    } catch (err) {
+      showToast(`保存失败: ${formatErr(err)}`);
+    }
   });
 
   async function triggerQrLogin(btn) {
     const origText = btn.textContent;
+    let succeeded = false;
     btn.disabled = true;
     btn.textContent = '等待扫码...';
     showToast('已打开小红书登录窗口，请扫码登录');
     try {
       const res = await invokeCmd('xhs_qr_login');
       if (res && res.ok) {
+        succeeded = true;
         await loadState();
         els.cookieInput.value = '';
         const who = res.nickname ? `（${res.nickname}）` : '';
@@ -578,7 +590,9 @@
       showToast(`扫码登录异常: ${formatErr(err)}`);
     } finally {
       btn.disabled = false;
-      btn.textContent = origText;
+      if (!succeeded || btn !== els.qrLoginTopBtn) {
+        btn.textContent = origText;
+      }
     }
   }
 
@@ -586,10 +600,14 @@
   els.qrLoginModalBtn.addEventListener('click', () => triggerQrLogin(els.qrLoginModalBtn));
 
   els.clearCookieBtn.addEventListener('click', async () => {
-    await invokeCmd('xhs_logout');
-    els.cookieInput.value = '';
-    await loadState();
-    showToast('登录会话已清除');
+    try {
+      await invokeCmd('xhs_logout');
+      els.cookieInput.value = '';
+      await loadState();
+      showToast('登录会话已清除');
+    } catch (err) {
+      showToast(`清除失败: ${formatErr(err)}`);
+    }
   });
 
   loadState().catch((err) => showToast(formatErr(err)));

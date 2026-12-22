@@ -47,6 +47,20 @@ struct ProxyQuery {
     url: String,
 }
 
+/// 将浏览器发出的开放式 `Range: bytes=N-` 限流为 2MB 分片，避免预览百兆视频时在代理层整包缓冲超时
+fn clamp_range_header(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("bytes=") {
+        if let Some(start_str) = rest.strip_suffix('-') {
+            if let Ok(start) = start_str.parse::<u64>() {
+                let end = start.saturating_add(2 * 1024 * 1024 - 1);
+                return format!("bytes={start}-{end}");
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
 async fn proxy_handler(Query(q): Query<ProxyQuery>, req_headers: HeaderMap) -> Response {
     if !is_allowed_media_host(&q.url) {
         return Response::builder()
@@ -91,7 +105,8 @@ async fn proxy_handler(Query(q): Query<ProxyQuery>, req_headers: HeaderMap) -> R
         );
 
     if let Some(range) = req_headers.get("range").and_then(|v| v.to_str().ok()) {
-        req = req.header(reqwest::header::RANGE, range);
+        let clamped = clamp_range_header(range);
+        req = req.header(reqwest::header::RANGE, clamped);
     }
 
     let resp = match req.send().await {
@@ -161,5 +176,12 @@ mod tests {
         assert!(is_allowed_media_host("https://v26-web.douyinvod.com/video.mp4"));
         assert!(!is_allowed_media_host("https://example.com/evil.jpg"));
         assert!(!is_allowed_media_host("file:///etc/passwd"));
+    }
+
+    #[test]
+    fn test_clamp_range_header() {
+        assert_eq!(clamp_range_header("bytes=0-"), "bytes=0-2097151");
+        assert_eq!(clamp_range_header("bytes=100-"), "bytes=100-2097251");
+        assert_eq!(clamp_range_header("bytes=0-1023"), "bytes=0-1023");
     }
 }
